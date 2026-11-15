@@ -153,6 +153,11 @@ export async function loginUser(
     throw Errors.tooMany('Account temporarily locked due to failed login attempts');
   }
   if (user.suspended) throw Errors.forbidden('Account suspended');
+  if (!user.emailVerified) {
+    throw Errors.forbidden(
+        'Please verify your email address before logging in.',
+    );
+  }
 
   const valid = await verifyPassword(input.password, user.passwordHash);
   if (!valid) {

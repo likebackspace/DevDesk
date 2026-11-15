@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { nanoid } from 'nanoid';
 import { Snippet, SnippetVersion } from '../models/Snippet.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, validateBody, validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -31,7 +31,9 @@ const snippetSchema = z.object({
   visibility: z.enum(['private', 'public']).default('private'),
   favorite: z.boolean().optional(),
 });
-
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 export const snippetsRouter = Router();
 
 snippetsRouter.get(
@@ -51,19 +53,21 @@ snippetsRouter.get(
     const extra: Record<string, unknown> = {};
     if (req.query.language) extra.language = req.query.language;
     if (req.query.favorite === 'true') extra.favorite = true;
-    const result = await listOwned(
-      Snippet,
-      req.user!.id,
-      req.query as Record<string, unknown>,
-      ['title', 'description', 'tags', 'code'],
-      extra,
-    );
+      const result = await listOwned(
+          Snippet,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['title', 'description', 'tags', 'code'],
+          extra,
+          ['title', 'language', 'updatedAt', 'createdAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
 
 snippetsRouter.get(
   '/:id',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const snippet = await getOwnedOrThrow(Snippet, req.params.id, req.user!.id);
     return success(res, { snippet });
@@ -100,6 +104,7 @@ snippetsRouter.post(
 
 snippetsRouter.post(
   '/:id/duplicate',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const original = await getOwnedOrThrow(Snippet, req.params.id, req.user!.id);
     const snippet = await Snippet.create({
@@ -118,6 +123,7 @@ snippetsRouter.post(
 
 snippetsRouter.patch(
   '/:id',
+    validateParams(idParamSchema),
   validateBody(snippetSchema.partial()),
   asyncHandler(async (req: AuthedRequest, res) => {
     const snippet = await getOwnedOrThrow(Snippet, req.params.id, req.user!.id);
@@ -139,6 +145,7 @@ snippetsRouter.patch(
 
 snippetsRouter.get(
   '/:id/versions',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     await getOwnedOrThrow(Snippet, req.params.id, req.user!.id);
     const versions = await SnippetVersion.find({ snippetId: req.params.id }).sort({ version: -1 }).lean();
@@ -147,7 +154,7 @@ snippetsRouter.get(
 );
 
 snippetsRouter.delete(
-  '/:id',
+  '/:id',    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(Snippet, req.params.id, req.user!.id);
     return success(res, { deleted: true });

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Task } from '../models/Task.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, validateBody, validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -26,6 +26,9 @@ const taskSchema = z.object({
     })
     .optional(),
 });
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 
 export const tasksRouter = Router();
 tasksRouter.use(authenticate);
@@ -37,19 +40,21 @@ tasksRouter.get(
     if (req.query.status) extra.status = req.query.status;
     if (req.query.priority) extra.priority = req.query.priority;
     if (req.query.projectId) extra.projectId = req.query.projectId;
-    const result = await listOwned(
-      Task,
-      req.user!.id,
-      req.query as Record<string, unknown>,
-      ['title', 'description', 'tags'],
-      extra,
-    );
+      const result = await listOwned(
+          Task,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['title', 'description', 'tags'],
+          extra,
+          ['title', 'priority', 'dueDate', 'updatedAt', 'createdAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
 
 tasksRouter.get(
   '/:id',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const task = await getOwnedOrThrow(Task, req.params.id, req.user!.id);
     return success(res, { task });
@@ -66,7 +71,7 @@ tasksRouter.post(
 );
 
 tasksRouter.patch(
-  '/:id',
+  '/:id',validateParams(idParamSchema),
   validateBody(taskSchema.partial()),
   asyncHandler(async (req: AuthedRequest, res) => {
     const task = await getOwnedOrThrow(Task, req.params.id, req.user!.id);
@@ -88,7 +93,7 @@ tasksRouter.patch(
 );
 
 tasksRouter.delete(
-  '/:id',
+  '/:id',validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(Task, req.params.id, req.user!.id);
     return success(res, { deleted: true });

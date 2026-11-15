@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { DSA_TOPICS, DSAProblem, Revision } from '../models/DSA.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, validateBody, validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -22,6 +22,13 @@ const problemSchema = z.object({
   status: z.enum(['todo', 'attempted', 'solved', 'revising']).default('solved'),
   revisionStatus: z.enum(['new', 'learning', 'reviewing', 'mastered']).default('new'),
 });
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
+
+const revisionIdParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 
 export const dsaRouter = Router();
 dsaRouter.use(authenticate);
@@ -38,13 +45,14 @@ dsaRouter.get(
     if (req.query.difficulty) extra.difficulty = req.query.difficulty;
     if (req.query.topic) extra.topic = req.query.topic;
     if (req.query.status) extra.status = req.query.status;
-    const result = await listOwned(
-      DSAProblem,
-      req.user!.id,
-      req.query as Record<string, unknown>,
-      ['title', 'notes', 'topic'],
-      extra,
-    );
+      const result = await listOwned(
+          DSAProblem,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['title', 'notes', 'topic'],
+          extra,
+          ['title', 'difficulty', 'updatedAt', 'createdAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
@@ -151,8 +159,9 @@ dsaRouter.post(
 );
 
 dsaRouter.patch(
-  '/:id',
-  validateBody(problemSchema.partial()),
+    '/:id',
+    validateParams(idParamSchema),
+    validateBody(problemSchema.partial()),
   asyncHandler(async (req: AuthedRequest, res) => {
     const problem = await getOwnedOrThrow(DSAProblem, req.params.id, req.user!.id);
     Object.assign(problem, req.body);
@@ -162,8 +171,9 @@ dsaRouter.patch(
 );
 
 dsaRouter.post(
-  '/revisions/:id/rate',
-  validateBody(z.object({ rating: z.enum(['easy', 'good', 'difficult', 'need_revision']) })),
+    '/revisions/:id/rate',
+    validateParams(revisionIdParamSchema),
+    validateBody(z.object({ rating: z.enum(['easy', 'good', 'difficult', 'need_revision']) })),
   asyncHandler(async (req: AuthedRequest, res) => {
     const revision = await Revision.findOne({ _id: req.params.id, userId: req.user!.id });
     if (!revision) throw Errors.notFound('Revision not found');
@@ -179,8 +189,8 @@ dsaRouter.post(
 );
 
 dsaRouter.delete(
-  '/:id',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id',
+    validateParams(idParamSchema), asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(DSAProblem, req.params.id, req.user!.id);
     await Revision.deleteMany({ resourceId: req.params.id, userId: req.user!.id });
     return success(res, { deleted: true });

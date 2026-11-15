@@ -45,18 +45,21 @@ function setAuthCookies(res: import('express').Response, accessToken: string, re
 }
 
 authRouter.post(
-  '/register',
-  authLimiter,
-  validateBody(registerSchema),
-  asyncHandler(async (req, res) => {
-    const result = await registerUser(req.body, { ip: req.ip, ua: req.get('user-agent') || undefined });
-    const login = await loginUser(
-      { email: req.body.email, password: req.body.password },
-      { ip: req.ip, ua: req.get('user-agent') || undefined },
-    );
-    setAuthCookies(res, login.accessToken, login.refreshToken);
-    return created(res, { ...result, ...login }, 'Registered successfully');
-  }),
+    '/register',
+    authLimiter,
+    validateBody(registerSchema),
+    asyncHandler(async (req, res) => {
+        const result = await registerUser(req.body, {
+            ip: req.ip,
+            ua: req.get('user-agent') || undefined,
+        });
+
+        return created(
+            res,
+            result,
+            'Registration successful. Please verify your email before logging in.',
+        );
+    }),
 );
 
 authRouter.post(

@@ -76,3 +76,21 @@ export function validateQuery<T>(schema: ZodSchema<T>) {
     return next();
   };
 }
+export function validateParams<T>(schema: ZodSchema<T>) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      return next(
+          Errors.validation(
+              'Invalid route parameters',
+              result.error.flatten(),
+          ),
+      );
+    }
+
+    Object.assign(req.params, result.data);
+
+    return next();
+  };
+}

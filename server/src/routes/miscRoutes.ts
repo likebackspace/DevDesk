@@ -9,7 +9,7 @@ import { CodingSession, Activity } from '../models/Activity.js';
 import { LearningRoadmap } from '../models/LearningRoadmap.js';
 import { User } from '../models/User.js';
 import { Notification, Achievement, UserAchievement } from '../models/Notification.js';
-import { authenticate, type AuthedRequest, requireRole, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, requireRole, validateBody, validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { z } from 'zod';
@@ -254,6 +254,19 @@ analyticsRouter.post(
   }),
 );
 
+const notificationIdParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
+
+const roadmapParamsSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+    itemId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
+
+const adminUserIdParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
+
 export const notificationsRouter = Router();
 notificationsRouter.use(authenticate);
 
@@ -289,8 +302,9 @@ notificationsRouter.post(
 );
 
 notificationsRouter.patch(
-  '/:id/read',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id/read',
+    validateParams(notificationIdParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const n = await Notification.findOneAndUpdate(
       { _id: req.params.id, userId: req.user!.id },
       { read: true },
@@ -328,7 +342,8 @@ roadmapRouter.post(
 roadmapRouter.patch(
   '/:id/items/:itemId',
   validateBody(z.object({ completed: z.boolean().optional(), topic: z.string().optional(), description: z.string().optional() })),
-  asyncHandler(async (req: AuthedRequest, res) => {
+    validateParams(roadmapParamsSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const roadmap = await LearningRoadmap.findOne({ _id: req.params.id, userId: req.user!.id });
     if (!roadmap) throw Errors.notFound();
     const item = roadmap.items.id(req.params.itemId);
@@ -512,7 +527,8 @@ adminRouter.get(
 adminRouter.post(
   '/users/:id/suspend',
   validateBody(z.object({ suspended: z.boolean(), reason: z.string().default('') })),
-  asyncHandler(async (req: AuthedRequest, res) => {
+    validateParams(adminUserIdParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const user = await User.findByIdAndUpdate(
       req.params.id,
       { suspended: req.body.suspended, suspendedReason: req.body.reason },

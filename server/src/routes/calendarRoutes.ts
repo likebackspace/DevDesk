@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { CalendarEvent } from '../models/CalendarEvent.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import {
+    authenticate,
+    type AuthedRequest,
+    validateBody,
+    validateParams,
+} from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow } from '../services/crudHelpers.js';
@@ -28,6 +33,9 @@ const eventSchema = z.object({
   relatedId: z.string().optional(),
   color: z.string().default('#3b82f6'),
 });
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 
 export const calendarRouter = Router();
 calendarRouter.use(authenticate);
@@ -50,19 +58,20 @@ calendarRouter.get(
   }),
 );
 
-calendarRouter.post(
-  '/',
-  validateBody(eventSchema),
+calendarRouter.patch(
+    '/:id',
+    validateParams(idParamSchema),
+    validateBody(eventSchema.partial()),
   asyncHandler(async (req: AuthedRequest, res) => {
     const event = await CalendarEvent.create({ ...req.body, userId: req.user!.id });
     return created(res, { event });
   }),
 );
 
-calendarRouter.patch(
-  '/:id',
-  validateBody(eventSchema.partial()),
-  asyncHandler(async (req: AuthedRequest, res) => {
+calendarRouter.delete(
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const event = await getOwnedOrThrow(CalendarEvent, req.params.id, req.user!.id);
     Object.assign(event, req.body);
     await event.save();

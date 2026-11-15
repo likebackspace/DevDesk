@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -25,11 +25,32 @@ const registerSchema = z.object({
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const verificationPending = Boolean(
+      (location.state as { verificationPending?: boolean } | null)?.verificationPending
+  );
+
+  const registeredEmail = (
+      location.state as { email?: string } | null
+  )?.email;
   const { push } = useToast();
   const form = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
 
   return (
     <AuthShell title="Welcome back" subtitle="Log in to your developer workspace.">
+      {verificationPending && (
+          <div className="mb-4 rounded-xl border border-(--border)] bg-(--bg)] p-4">
+            <p className="font-medium text-(--text-primary)]">
+              Verify your email to continue
+            </p>
+            <p className="mt-1 text-sm text-(--text-muted)]">
+              We've sent a verification link to{' '}
+              <strong>{registeredEmail || 'your email address'}</strong>.
+              Please verify your account before logging in.
+            </p>
+          </div>
+      )}
       <form
         className="space-y-4"
         onSubmit={form.handleSubmit(async (values) => {
@@ -57,15 +78,15 @@ export function LoginPage() {
         <Button className="w-full" loading={form.formState.isSubmitting}>
           Log in
         </Button>
-        <p className="text-center text-sm text-[var(--text-muted)]">
+        <p className="text-center text-sm text-(--text-muted)]">
           <Link to="/forgot-password" className="underline">
             Forgot password?
           </Link>
         </p>
-        <p className="text-center text-sm text-[var(--text-muted)]">
-          New here? <Link to="/register" className="text-[var(--accent)]">Create an account</Link>
+        <p className="text-center text-sm text-(--text-muted)]">
+          New here? <Link to="/register" className="text-(--accent)]">Create an account</Link>
         </p>
-        <p className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--text-muted)]">
+        <p className="rounded-xl border border-(--border)] bg-(--bg)] p-3 text-xs text-(--text-muted)]">
           Demo: demo@devdesk.app / Demo@12345
         </p>
       </form>
@@ -86,8 +107,14 @@ export function RegisterPage() {
         onSubmit={form.handleSubmit(async (values) => {
           try {
             await register(values);
-            push({ title: 'Account created', tone: 'success' });
-            navigate('/onboarding');
+            push({
+              title: 'Account created!',
+              description: 'Please check your inbox and verify your email before logging in.',
+              tone: 'success',
+            });
+            navigate('/login', {
+              state: { email: values.email, verificationPending: true },
+            });
           } catch (error) {
             push({
               title: 'Registration failed',
@@ -113,14 +140,14 @@ export function RegisterPage() {
           <Label htmlFor="password">Password</Label>
           <Input id="password" type="password" {...form.register('password')} />
           {form.formState.errors.password ? (
-            <p className="mt-1 text-xs text-[var(--color-danger)]">{form.formState.errors.password.message}</p>
+            <p className="mt-1 text-xs text-(--color-danger)]">{form.formState.errors.password.message}</p>
           ) : null}
         </div>
         <Button className="w-full" loading={form.formState.isSubmitting}>
           Get Started
         </Button>
-        <p className="text-center text-sm text-[var(--text-muted)]">
-          Already have an account? <Link to="/login" className="text-[var(--accent)]">Log in</Link>
+        <p className="text-center text-sm text-(--text-muted)]">
+          Already have an account? <Link to="/login" className="text-(--accent)]">Log in</Link>
         </p>
       </form>
     </AuthShell>
@@ -201,17 +228,17 @@ export function ResetPasswordPage() {
   );
 }
 
-function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10" style={{ background: 'var(--hero-glow)' }}>
       <div className="w-full max-w-md">
         <Link to="/" className="mb-6 flex items-center justify-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B1220] font-display text-lg font-bold text-[#5EEAD4]">D</div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel-2 font-display text-lg font-bold text-accent">D</div>
           <span className="font-display text-2xl font-800">DevDesk</span>
         </Link>
         <Card>
           <h1 className="font-display text-2xl">{title}</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">{subtitle}</p>
+          <p className="mt-1 text-sm text-(--text-muted)]">{subtitle}</p>
           <div className="mt-6">{children}</div>
         </Card>
       </div>

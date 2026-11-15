@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Milestone, Project } from '../models/Project.js';
 import { Task } from '../models/Task.js';
 import { Comment } from '../models/Activity.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, validateBody,validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -23,22 +23,31 @@ const projectSchema = z.object({
   visibility: z.enum(['private', 'public']).default('private'),
   featured: z.boolean().optional(),
 });
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
+
+const milestoneIdParamSchema = z.object({
+    milestoneId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 
 export const projectsRouter = Router();
 projectsRouter.use(authenticate);
 
 projectsRouter.get(
-  '/',
+    '/:id',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const extra: Record<string, unknown> = {};
     if (req.query.status) extra.status = req.query.status;
-    const result = await listOwned(
-      Project,
-      req.user!.id,
-      req.query as Record<string, unknown>,
-      ['name', 'description', 'techStack'],
-      extra,
-    );
+      const result = await listOwned(
+          Project,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['name', 'description', 'techStack'],
+          extra,
+          ['name', 'status', 'updatedAt', 'createdAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
@@ -80,8 +89,9 @@ projectsRouter.post(
 );
 
 projectsRouter.patch(
-  '/:id',
-  validateBody(projectSchema.partial()),
+    '/:id',
+    validateParams(idParamSchema),
+    validateBody(projectSchema.partial()),
   asyncHandler(async (req: AuthedRequest, res) => {
     const project = await getOwnedOrThrow(Project, req.params.id, req.user!.id);
     Object.assign(project, req.body);
@@ -91,7 +101,8 @@ projectsRouter.patch(
 );
 
 projectsRouter.delete(
-  '/:id',
+    '/:id',
+    validateParams(idParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(Project, req.params.id, req.user!.id);
     await Milestone.deleteMany({ projectId: req.params.id, userId: req.user!.id });
@@ -101,6 +112,7 @@ projectsRouter.delete(
 
 projectsRouter.post(
   '/:id/milestones',
+    validateParams(idParamSchema),
   validateBody(
     z.object({
       title: z.string().min(1),
@@ -120,7 +132,9 @@ projectsRouter.post(
 );
 
 projectsRouter.post(
-  '/:id/comments',
+    '/:id/comments',
+    validateParams(idParamSchema),
+    validateBody(z.object({ body: z.string().min(1).max(5000) })),
   validateBody(z.object({ body: z.string().min(1).max(5000) })),
   asyncHandler(async (req: AuthedRequest, res) => {
     await getOwnedOrThrow(Project, req.params.id, req.user!.id);
@@ -137,6 +151,7 @@ projectsRouter.post(
 
 projectsRouter.patch(
   '/milestones/:milestoneId',
+    validateParams(milestoneIdParamSchema),
   validateBody(
     z.object({
       title: z.string().optional(),

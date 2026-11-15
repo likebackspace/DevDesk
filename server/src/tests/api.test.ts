@@ -39,16 +39,41 @@ describe('DevDesk API', () => {
     expect(res.body.data.api).toBe('up');
   });
 
-  it('registers and logs in a user', async () => {
-    const res = await request(app).post('/api/auth/register').send({
+  it('requires email verification before login', async () => {
+    const registration = await request(app).post('/api/auth/register').send({
       name: 'Test User',
       email: 'test@devdesk.app',
       username: 'testuser',
       password: 'Test@12345',
     });
-    expect(res.status).toBe(201);
-    expect(res.body.data.accessToken).toBeTruthy();
-    accessToken = res.body.data.accessToken;
+
+    expect(registration.status).toBe(201);
+    expect(registration.body.data.user.emailVerified).toBe(false);
+    expect(registration.body.data.accessToken).toBeUndefined();
+    expect(registration.headers['set-cookie']).toBeUndefined();
+
+    const blockedLogin = await request(app).post('/api/auth/login').send({
+      email: 'test@devdesk.app',
+      password: 'Test@12345',
+    });
+
+    expect(blockedLogin.status).toBe(403);
+
+    const verification = await request(app)
+        .post('/api/auth/verify-email')
+        .send({ token: registration.body.data.emailVerificationToken });
+
+    expect(verification.status).toBe(200);
+
+    const successfulLogin = await request(app).post('/api/auth/login').send({
+      email: 'test@devdesk.app',
+      password: 'Test@12345',
+    });
+
+    expect(successfulLogin.status).toBe(200);
+    expect(successfulLogin.body.data.accessToken).toBeTruthy();
+
+    accessToken = successfulLogin.body.data.accessToken;
   });
 
   it('rejects weak passwords', async () => {
@@ -69,7 +94,15 @@ describe('DevDesk API', () => {
     expect(res.status).toBe(201);
     noteId = res.body.data.note._id;
   });
+  it('rejects an invalid MongoDB ID in note routes', async () => {
+    const res = await request(app)
+        .get('/api/notes/invalid-id')
+        .set('Authorization', `Bearer ${accessToken}`);
 
+    expect(res.status).toBe(422);
+    expect(res.body.success).toBe(false);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
   it('creates a project', async () => {
     const res = await request(app)
       .post('/api/projects')
@@ -109,15 +142,34 @@ describe('DevDesk API', () => {
   });
 
   it('prevents access to another users note', async () => {
-    const other = await request(app).post('/api/auth/register').send({
+    const registration = await request(app).post('/api/auth/register').send({
       name: 'Other User',
       email: 'other@devdesk.app',
       username: 'otheruser',
       password: 'Other@12345',
     });
+
+    expect(registration.status).toBe(201);
+
+    const verification = await request(app)
+        .post('/api/auth/verify-email')
+        .send({
+          token: registration.body.data.emailVerificationToken,
+        });
+
+    expect(verification.status).toBe(200);
+
+    const login = await request(app).post('/api/auth/login').send({
+      email: 'other@devdesk.app',
+      password: 'Other@12345',
+    });
+
+    expect(login.status).toBe(200);
+
     const res = await request(app)
-      .get(`/api/notes/${noteId}`)
-      .set('Authorization', `Bearer ${other.body.data.accessToken}`);
+        .get(`/api/notes/${noteId}`)
+        .set('Authorization', `Bearer ${login.body.data.accessToken}`);
+
     expect(res.status).toBe(404);
   });
 

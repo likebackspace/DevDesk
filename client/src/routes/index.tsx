@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/stores/auth';
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 import { LoadingSpinner } from '@/components/ui/Primitives';
 import { AppShell } from '@/layouts/AppShell';
 import { LandingPage } from '@/pages/LandingPage';
@@ -46,6 +47,7 @@ export function AppRoutes() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/u/:username" element={<PublicProfilePage />} />

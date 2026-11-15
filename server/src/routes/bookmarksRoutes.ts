@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Bookmark } from '../models/Bookmark.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import {
+    authenticate,
+    type AuthedRequest,
+    validateBody,
+    validateParams,
+} from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -37,23 +42,27 @@ const bookmarkSchema = z.object({
   archived: z.boolean().optional(),
   read: z.boolean().optional(),
 });
-
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 export const bookmarksRouter = Router();
 bookmarksRouter.use(authenticate);
 
 bookmarksRouter.get(
-  '/',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const extra: Record<string, unknown> = { archived: req.query.archived === 'true' };
     if (req.query.folder) extra.folder = req.query.folder;
     if (req.query.favorite === 'true') extra.favorite = true;
-    const result = await listOwned(
-      Bookmark,
-      req.user!.id,
-      req.query as Record<string, unknown>,
-      ['title', 'description', 'url', 'tags'],
-      extra,
-    );
+      const result = await listOwned(
+          Bookmark,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['title', 'description', 'url', 'tags'],
+          extra,
+          ['title', 'createdAt', 'updatedAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
@@ -95,8 +104,9 @@ bookmarksRouter.patch(
 );
 
 bookmarksRouter.delete(
-  '/:id',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(Bookmark, req.params.id, req.user!.id);
     return success(res, { deleted: true });
   }),

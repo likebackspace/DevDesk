@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Note, NoteVersion } from '../models/Note.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import {
+    authenticate,
+    type AuthedRequest,
+    validateBody,
+    validateParams,
+} from '../middleware/auth.js';1
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, paginated, success } from '../utils/apiResponse.js';
 import { deleteOwnedOrThrow, getOwnedOrThrow, listOwned } from '../services/crudHelpers.js';
@@ -31,17 +36,27 @@ const noteSchema = z.object({
   visibility: z.enum(['private', 'public']).default('private'),
   relatedNoteIds: z.array(z.string()).optional(),
 });
+const idParamSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 
 export const notesRouter = Router();
 notesRouter.use(authenticate);
 
 notesRouter.get(
-  '/',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/',
+    asyncHandler(async (req: AuthedRequest, res) => {
     const extra: Record<string, unknown> = {};
     if (req.query.category) extra.category = req.query.category;
     if (req.query.favorite === 'true') extra.favorite = true;
-    const result = await listOwned(Note, req.user!.id, req.query as Record<string, unknown>, ['title', 'content', 'tags'], extra);
+      const result = await listOwned(
+          Note,
+          req.user!.id,
+          req.query as Record<string, unknown>,
+          ['title', 'content', 'tags'],
+          extra,
+          ['title', 'category', 'updatedAt', 'createdAt'],
+      );
     return paginated(res, result.items, result);
   }),
 );
@@ -67,11 +82,12 @@ notesRouter.get(
 );
 
 notesRouter.get(
-  '/:id',
-  asyncHandler(async (req: AuthedRequest, res) => {
-    const note = await getOwnedOrThrow(Note, req.params.id, req.user!.id);
-    return success(res, { note });
-  }),
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
+        const note = await getOwnedOrThrow(Note, req.params.id, req.user!.id);
+        return success(res, { note });
+    }),
 );
 
 notesRouter.post(
@@ -98,9 +114,9 @@ notesRouter.post(
 );
 
 notesRouter.patch(
-  '/:id',
-  validateBody(noteSchema.partial()),
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const note = await getOwnedOrThrow(Note, req.params.id, req.user!.id);
     Object.assign(note, req.body);
     note.version += 1;
@@ -124,8 +140,9 @@ notesRouter.patch(
 );
 
 notesRouter.get(
-  '/:id/versions',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id/versions',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     await getOwnedOrThrow(Note, req.params.id, req.user!.id);
     const versions = await NoteVersion.find({ noteId: req.params.id, userId: req.user!.id })
       .sort({ version: -1 })
@@ -135,8 +152,9 @@ notesRouter.get(
 );
 
 notesRouter.delete(
-  '/:id',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     await deleteOwnedOrThrow(Note, req.params.id, req.user!.id);
     await NoteVersion.deleteMany({ noteId: req.params.id, userId: req.user!.id });
     return success(res, { deleted: true });

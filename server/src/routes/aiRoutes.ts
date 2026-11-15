@@ -6,12 +6,15 @@ import { Project } from '../models/Project.js';
 import { DSAProblem } from '../models/DSA.js';
 import { Task } from '../models/Task.js';
 import { User } from '../models/User.js';
-import { authenticate, type AuthedRequest, validateBody } from '../middleware/auth.js';
+import { authenticate, type AuthedRequest, validateBody,validateParams } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { created, success } from '../utils/apiResponse.js';
 import { getAIProvider } from '../integrations/ai/index.js';
 import { Errors } from '../utils/errors.js';
 
+const conversationIdParamSchema = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID'),
+});
 export const aiRouter = Router();
 aiRouter.use(authenticate);
 
@@ -53,8 +56,9 @@ aiRouter.post(
 );
 
 aiRouter.get(
-  '/conversations/:id',
-  asyncHandler(async (req: AuthedRequest, res) => {
+    '/conversations/:id',
+    validateParams(conversationIdParamSchema),
+    asyncHandler(async (req: AuthedRequest, res) => {
     const conversation = await AIConversation.findOne({ _id: req.params.id, userId: req.user!.id });
     if (!conversation) throw Errors.notFound('Conversation not found');
     const messages = await AIMessage.find({ conversationId: conversation._id }).sort({ createdAt: 1 }).lean();
@@ -71,7 +75,7 @@ aiRouter.post(
         .enum(['general', 'explain', 'debug', 'optimize', 'tests', 'docs', 'quiz', 'roadmap', 'career', 'productivity'])
         .default('general'),
     }),
-  ),
+  ), validateParams(conversationIdParamSchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const conversation = await AIConversation.findOne({ _id: req.params.id, userId: req.user!.id });
     if (!conversation) throw Errors.notFound('Conversation not found');
